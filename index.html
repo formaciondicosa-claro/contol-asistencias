@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Formación DICO – Verificación de Asistencia</title>
+
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+
+<style>
+:root{
+  --violeta:#a78bfa; --violeta-osc:#7c3aed;
+  --bg:#050617; --bg2:#111827; --card:#17182b;
+  --text:#e8e6ff; --muted:#bfbde6; --border-soft:rgba(167,139,250,.25);
+  --danger:#f97373; --success:#34d399; --warn:#facc15; --info:#38bdf8;
+}
+*{box-sizing:border-box;font-family:system-ui,Segoe UI,Roboto,sans-serif;}
+body{
+  margin:0;min-height:100vh;
+  background:radial-gradient(circle at top,var(--bg2),var(--bg));
+  color:var(--text);
+  padding:16px;
+}
+.hidden{display:none!important;}
+.card{
+  width:100%;
+  max-width:1250px;
+  margin:0 auto;
+  background:rgba(23,24,43,.85);
+  border:1px solid var(--border-soft);
+  border-radius:16px;
+  padding:18px;
+  box-shadow:0 20px 45px rgba(0,0,0,.55);
+}
+h1{margin:0 0 6px 0;color:var(--violeta);}
+p{margin:0 0 14px 0;color:var(--muted);font-size:14px;}
+label{display:block;margin-top:10px;color:var(--muted);font-size:12px;}
+input, select{
+  width:100%; padding:12px; margin-top:8px;
+  border-radius:10px; border:1px solid var(--border-soft);
+  background:#0b0c1a; color:var(--text); font-size:14px;
+}
+input:focus, select:focus{outline:none;border-color:var(--violeta);}
+button{
+  border:0;border-radius:10px;
+  padding:12px 14px;
+  background:var(--violeta);
+  color:#050617;font-weight:900;
+  cursor:pointer;
+}
+button:hover{background:var(--violeta-osc);}
+button:disabled{opacity:.55;cursor:not-allowed;}
+.badge{
+  display:inline-block; padding:4px 10px; border-radius:999px;
+  border:1px solid var(--border-soft); color:var(--muted); font-size:12px;
+}
+.small{font-size:12px;color:var(--muted);}
+.ok{color:var(--success);font-weight:800;}
+.err{color:var(--danger);font-weight:800;}
+.warn{color:var(--warn);font-weight:800;}
+.info{color:var(--info);font-weight:800;}
+
+.app{max-width:1250px;margin:0 auto;}
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:12px;margin-bottom:14px;flex-wrap:wrap;
+}
+.pillrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+.panel{
+  background:rgba(23,24,43,.75);
+  border:1px solid var(--border-soft);
+  border-radius:16px;
+  padding:14px;
+  box-shadow:0 18px 40px rgba(0,0,0,.4);
+}
+.panel h3{margin:0 0 10px 0;color:var(--violeta);}
+hr{border:0;border-top:1px solid var(--border-soft);margin:12px 0;}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+.col{flex:1;min-width:180px;}
+.list{display:flex;flex-direction:column;gap:10px;}
+.item{
+  background:rgba(5,6,23,.35);
+  border:1px solid var(--border-soft);
+  border-radius:14px;
+  padding:12px;
+}
+.item b{color:var(--text);}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;}
+.btnMini{padding:10px 12px;border-radius:10px;font-weight:900;}
+.btnGhost{background:transparent;border:1px solid var(--border-soft);color:var(--text);}
+.btnGhost:hover{background:rgba(167,139,250,.10);}
+.pill{
+  display:inline-flex; align-items:center; gap:8px;
+  padding:6px 10px; border-radius:999px;
+  border:1px solid var(--border-soft);
+  background:rgba(5,6,23,.25);
+  color:var(--muted);
+  font-size:12px;
+}
+.tablelike{
+  width:100%;
+  border:1px solid var(--border-soft);
+  border-radius:14px;
+  overflow:hidden;
+}
+.tablelike .tr{
+  display:grid;
+  grid-template-columns: 1.2fr 130px 110px 120px 1fr 1fr;
+  gap:10px;
+  padding:10px 12px;
+  border-bottom:1px solid rgba(167,139,250,.18);
+}
+@media (max-width: 980px){
+  .tablelike .tr{ grid-template-columns: 1fr 110px 120px; }
+  .hideMob{display:none;}
+}
+.tablelike .tr:last-child{border-bottom:0;}
+.tablelike .th{
+  background:rgba(5,6,23,.45);
+  color:var(--muted);
+  font-size:12px;
+  font-weight:800;
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+  <!-- APP (SIN LOGIN) -->
+  <div id="app" class="card">
+
+    <div class="topbar">
+      <div>
+        <h1 style="margin:0;">Verificación – Asistencia</h1>
+        <!-- ✅ QUITADO: "Acceso público (sin login). Solo lectura." -->
+      </div>
+
+      <div class="pillrow">
+        <span class="pill" id="pillStatus">Listo</span>
+        <button id="btnReload" class="btnMini btnGhost" type="button">Actualizar</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="panel" style="flex:1;min-width:360px;">
+        <h3>Selecciona la asistencia</h3>
+        <div class="small">Filtra, luego abre una sesión y escoge la fecha.</div>
+        <hr/>
+
+        <label>Buscar (entrenamiento/ciudad/formador)</label>
+        <input id="fSearch" placeholder="Ej: alturas, bogotá, juan..." />
+
+        <div class="row">
+          <div class="col">
+            <label>Entrenamiento</label>
+            <select id="fTraining"><option value="">Todos</option></select>
+          </div>
+          <div class="col">
+            <label>Estado</label>
+            <select id="fState">
+              <option value="">Todos</option>
+              <option value="programada">programada</option>
+              <option value="en_curso">en_curso</option>
+              <option value="cerrada">cerrada</option>
+              <option value="cancelada">cancelada</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="col">
+            <label>Ciudad</label>
+            <input id="fCity" placeholder="Bogotá" />
+          </div>
+          <div class="col">
+            <label>Formador</label>
+            <select id="fTrainer"><option value="">Todos</option></select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="col">
+            <label>Fecha desde</label>
+            <input id="fFrom" type="date" />
+          </div>
+          <div class="col">
+            <label>Fecha hasta</label>
+            <input id="fTo" type="date" />
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:12px;">
+          <button id="btnApply" class="btnMini" type="button" style="flex:1;">Aplicar</button>
+          <button id="btnClear" class="btnMini btnGhost" type="button" style="flex:1;">Limpiar</button>
+        </div>
+
+        <hr/>
+        <div id="sessionsList" class="list">
+          <div class="small">Cargando...</div>
+        </div>
+      </div>
+
+      <div class="panel" style="flex:1.6;min-width:360px;">
+        <h3>Información de la asistencia</h3>
+        <div class="small" id="sessionMeta">Selecciona una sesión a la izquierda.</div>
+        <hr/>
+
+        <div class="row">
+          <div class="col">
+            <label>Fecha a visualizar</label>
+            <select id="datePick"><option value="">—</option></select>
+          </div>
+          <div class="col" style="min-width:220px;">
+            <label>&nbsp;</label>
+            <button id="btnCsv" class="btnMini btnGhost" type="button" style="width:100%;">Exportar CSV (fecha)</button>
+          </div>
+        </div>
+
+        <hr/>
+        <b>Detalle por empleado</b>
+        <div class="small">Solo lectura: citados y asistencia registrada.</div>
+
+        <div class="tablelike" style="margin-top:10px;" id="detailTable">
+          <div class="tr th">
+            <div>Empleado</div><div>Documento</div><div>Asistió</div><div>Estado</div><div class="hideMob">Tema visto</div><div class="hideMob">Formador</div>
+          </div>
+        </div>
+
+        <div class="small" id="rightMsg" style="margin-top:10px;"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* =======================
+   SUPABASE (PUBLICO)
+   Usa la vista: public.v_verificacion_asistencia
+======================= */
+const SUPABASE_URL = "https://bqlltjronzrlgbjjntes.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_j84bjNzsEw1O-zsvliQ4Wg_BhGkSqR_"; // ⚠️ anon key (Project API keys -> anon)
+
+function getSB(){
+  if(!window.supabase?.createClient) throw new Error("No se cargó Supabase JS.");
+  window.__sb = window.__sb || window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY,
+    { auth:{ persistSession:false, autoRefreshToken:false, detectSessionInUrl:false } }
+  );
+  return window.__sb;
+}
+
+/* =======================
+   HELPERS
+======================= */
+const $ = (id)=>document.getElementById(id);
+const esc = (s)=>String(s ?? "")
+  .replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
+  .replaceAll('"',"&quot;").replaceAll("'","&#039;");
+
+function setPill(txt, cls){
+  const p = $("pillStatus");
+  p.textContent = txt;
+  p.style.borderColor =
+    cls==="ok" ? "rgba(52,211,153,.55)" :
+    cls==="err" ? "rgba(249,115,115,.6)" :
+    "var(--border-soft)";
+}
+
+function csvLine(values){
+  return values.map(v=>{
+    const s = String(v ?? "");
+    const needs = /[",\n;]/.test(s);
+    const cleaned = s.replaceAll('"','""');
+    return needs ? `"${cleaned}"` : cleaned;
+  }).join(",");
+}
+
+function downloadTextFile(content, filename, mime){
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a);
+  a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 600);
+}
+
+/* =======================
+   STATE
+======================= */
+let STATE = {
+  sessionsIndex: [],       // sesiones agrupadas para el listado
+  trainings: [],           // {id,nombre}
+  trainers: [],            // {user_id,nombre}
+  selectedSessionId:null,
+  selectedSession:null,
+  datesForSession: [],     // fechas disponibles
+  rowsForSessionDate: [],  // filas de la vista para session+date
+};
+
+/* =======================
+   CARGA INICIAL (PUBLICA)
+======================= */
+async function init(){
+  try{
+    $("btnReload").onclick = initData;
+    $("btnApply").onclick = loadSessions;
+    $("btnClear").onclick = clearFilters;
+    $("datePick").onchange = renderDetailForSelectedDate;
+    $("btnCsv").onclick = exportCsvSelectedDate;
+
+    await initData();
+  }catch(e){
+    setPill("Error", "err");
+    $("sessionsList").innerHTML = `<div class="item"><div class="small"><span class="err">Error:</span> ${esc(e.message || e)}</div></div>`;
+  }
+}
+
+async function initData(){
+  setPill("Cargando…", "info");
+  await loadIndexesFromView();
+  await loadSessions();
+  setPill("Listo", "ok");
+}
+
+/* =======================
+   VISTA PUBLICA: v_verificacion_asistencia
+   - De aquí sacamos: trainings, formadores, sesiones, fechas
+======================= */
+async function loadIndexesFromView(){
+  const sb = getSB();
+
+  // Traemos un lote grande para armar índices (solo lectura).
+  // Si tu instancia crece mucho, luego lo optimizamos.
+  const { data, error } = await sb
+    .from("v_verificacion_asistencia")
+    .select(`
+      session_id, session_fecha, ciudad, session_estado,
+      training_id, training_nombre,
+      formador_user_id, formador_nombre,
+      session_date, tema_visto
+    `)
+    .order("session_fecha", { ascending:false })
+    .limit(5000);
+
+  if(error) throw error;
+
+  const rows = data || [];
+
+  // trainings únicos
+  const trMap = new Map();
+  // trainers únicos
+  const foMap = new Map();
+  // sessions únicos (por session_id)
+  const sesMap = new Map(); // session_id -> { ... }
+
+  for(const r of rows){
+    if(r.training_id && !trMap.has(r.training_id)){
+      trMap.set(r.training_id, { id:r.training_id, nombre:r.training_nombre || "" });
+    }
+    if(r.formador_user_id && !foMap.has(r.formador_user_id)){
+      foMap.set(r.formador_user_id, { user_id:r.formador_user_id, nombre:r.formador_nombre || "" });
+    }
+
+    if(r.session_id && !sesMap.has(r.session_id)){
+      sesMap.set(r.session_id, {
+        id: r.session_id,
+        fecha: r.session_fecha || "",
+        ciudad: r.ciudad || "",
+        estado: r.session_estado || "",
+        training_id: r.training_id || "",
+        training_nombre: r.training_nombre || "",
+        formador_user_id: r.formador_user_id || "",
+        formador_nombre: r.formador_nombre || "",
+      });
+    }
+  }
+
+  STATE.trainings = [...trMap.values()].sort((a,b)=> (a.nombre||"").localeCompare(b.nombre||""));
+  STATE.trainers = [...foMap.values()].sort((a,b)=> (a.nombre||"").localeCompare(b.nombre||""));
+  STATE.sessionsIndex = [...sesMap.values()].sort((a,b)=> (b.fecha||"").localeCompare(a.fecha||""));
+
+  $("fTraining").innerHTML =
+    `<option value="">Todos</option>` +
+    STATE.trainings.map(t => `<option value="${esc(t.id)}">${esc(t.nombre)}</option>`).join("");
+
+  $("fTrainer").innerHTML =
+    `<option value="">Todos</option>` +
+    STATE.trainers.map(p => `<option value="${esc(p.user_id)}">${esc(p.nombre)}</option>`).join("");
+}
+
+/* =======================
+   FILTROS / LISTADO SESIONES
+======================= */
+function clearFilters(){
+  $("fSearch").value = "";
+  $("fTraining").value = "";
+  $("fCity").value = "";
+  $("fTrainer").value = "";
+  $("fState").value = "";
+  $("fFrom").value = "";
+  $("fTo").value = "";
+  loadSessions();
+}
+
+async function loadSessions(){
+  $("sessionsList").innerHTML = `<div class="small">Cargando sesiones...</div>`;
+  setPill("Cargando sesiones…", "info");
+
+  const search = ($("fSearch").value || "").trim().toLowerCase();
+  const training_id = $("fTraining").value || "";
+  const ciudad = ($("fCity").value || "").trim().toLowerCase();
+  const formador = $("fTrainer").value || "";
+  const estado = $("fState").value || "";
+  const from = $("fFrom").value || "";
+  const to = $("fTo").value || "";
+
+  let sessions = [...STATE.sessionsIndex];
+
+  sessions = sessions.filter(s => {
+    const trName = (s.training_nombre || "").toLowerCase();
+    const city = (s.ciudad || "").toLowerCase();
+    const st = (s.estado || "").toLowerCase();
+    const trainerName = (s.formador_nombre || "").toLowerCase();
+
+    if(training_id && s.training_id !== training_id) return false;
+    if(formador && s.formador_user_id !== formador) return false;
+    if(estado && (s.estado || "") !== estado) return false;
+
+    if(from && (s.fecha || "") < from) return false;
+    if(to && (s.fecha || "") > to) return false;
+
+    if(ciudad && !city.includes(ciudad)) return false;
+
+    if(search){
+      const hay = `${trName} ${city} ${trainerName} ${st} ${s.fecha || ""}`.toLowerCase();
+      if(!hay.includes(search)) return false;
+    }
+    return true;
+  });
+
+  renderSessionsList(sessions);
+  setPill("Listo", "ok");
+}
+
+function renderSessionsList(sessions){
+  const cont = $("sessionsList");
+
+  if(!sessions.length){
+    cont.innerHTML = `<div class="item"><div class="small">No hay sesiones con esos filtros.</div></div>`;
+    return;
+  }
+
+  cont.innerHTML = sessions.map(s => {
+    const isSel = (STATE.selectedSessionId === s.id);
+    return `
+      <div class="item" style="${isSel ? "border-color: rgba(52,211,153,.6)" : ""}">
+        <div class="row" style="justify-content:space-between;">
+          <b>${esc(s.training_nombre || "(sin nombre)")}</b>
+          <span class="pill">${esc(s.estado || "—")}</span>
+        </div>
+        <div class="small" style="margin-top:6px;">
+          ${esc(s.fecha)} · ${esc(s.ciudad || "")}
+        </div>
+        <div class="small" style="margin-top:4px;">
+          Formador: <span class="info">${esc(s.formador_nombre || "(sin formador)")}</span>
+        </div>
+        <div class="actions">
+          <button class="btnMini btnGhost" type="button" onclick="selectSession('${esc(s.id)}')">Abrir</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+/* =======================
+   DETALLE DE SESION
+======================= */
+window.selectSession = async (session_id) => {
+  STATE.selectedSessionId = session_id;
+  STATE.selectedSession = STATE.sessionsIndex.find(s => s.id === session_id) || null;
+
+  $("sessionMeta").innerHTML = `Cargando...`;
+  $("rightMsg").textContent = "";
+  setPill("Cargando sesión…", "info");
+
+  try{
+    await loadDatesForSession(session_id);
+    renderSessionMeta();   // ✅ sin session_id visible
+    fillDatePick();
+    await loadRowsForSessionDate(); // carga por fecha seleccionada
+    renderDetailForSelectedDate();
+
+    setPill("Listo", "ok");
+    await loadSessions(); // refresca borde verde del seleccionado
+  }catch(e){
+    $("sessionMeta").innerHTML = `<span class="err">Error:</span> ${esc(e.message || e)}`;
+    setPill("Error", "err");
+  }
+};
+
+async function loadDatesForSession(session_id){
+  const sb = getSB();
+
+  // Fechas únicas desde la vista pública
+  const { data, error } = await sb
+    .from("v_verificacion_asistencia")
+    .select("session_date, tema_visto")
+    .eq("session_id", session_id)
+    .order("session_date", { ascending:true })
+    .limit(5000);
+
+  if(error) throw error;
+
+  const map = new Map(); // date -> tema_visto
+  for(const r of (data || [])){
+    if(!r.session_date) continue;
+    if(!map.has(r.session_date)){
+      map.set(r.session_date, r.tema_visto || null);
+    }else{
+      // si llega otro registro con tema_visto y antes era null, lo actualiza
+      if(!map.get(r.session_date) && r.tema_visto) map.set(r.session_date, r.tema_visto);
+    }
+  }
+
+  STATE.datesForSession = [...map.entries()].map(([fecha, tema_visto])=>({ fecha, tema_visto }));
+}
+
+function renderSessionMeta(){
+  const s = STATE.selectedSession;
+  if(!s){
+    $("sessionMeta").textContent = "Selecciona una sesión.";
+    return;
+  }
+
+  // ✅ QUITADO badge session_id
+  $("sessionMeta").innerHTML = `
+    <div class="small">
+      <b>${esc(s.training_nombre || "(sin nombre)")}</b> · ${esc(s.fecha)} · ${esc(s.ciudad || "")} ·
+      Formador: <span class="info">${esc(s.formador_nombre || "(sin formador)")}</span>
+    </div>
+  `;
+}
+
+function fillDatePick(){
+  const dp = $("datePick");
+  dp.innerHTML = `<option value="">—</option>` + STATE.datesForSession
+    .map(d => `<option value="${esc(d.fecha)}">${esc(d.fecha)}</option>`).join("");
+
+  if(STATE.datesForSession.length){
+    dp.value = STATE.datesForSession[0].fecha;
+  }
+}
+
+async function loadRowsForSessionDate(){
+  const s = STATE.selectedSession;
+  const fecha = $("datePick").value || "";
+  if(!s || !fecha){
+    STATE.rowsForSessionDate = [];
+    return;
+  }
+
+  const sb = getSB();
+  const { data, error } = await sb
+    .from("v_verificacion_asistencia")
+    .select(`
+      session_id,
+      training_nombre,
+      ciudad,
+      formador_nombre,
+      session_date,
+      tema_visto,
+      employee_id,
+      documento,
+      empleado_nombre,
+      asistio,
+      asistencia_estado
+    `)
+    .eq("session_id", s.id)
+    .eq("session_date", fecha)
+    .order("empleado_nombre", { ascending:true })
+    .limit(5000);
+
+  if(error) throw error;
+  STATE.rowsForSessionDate = data || [];
+}
+
+async function renderDetailForSelectedDate(){
+  const s = STATE.selectedSession;
+  const fecha = $("datePick").value || "";
+
+  const dt = $("detailTable");
+  dt.innerHTML = `
+    <div class="tr th">
+      <div>Empleado</div><div>Documento</div><div>Asistió</div><div>Estado</div><div class="hideMob">Tema visto</div><div class="hideMob">Formador</div>
+    </div>
+  `;
+
+  if(!s){
+    dt.innerHTML += `<div class="tr"><div class="small warn">Selecciona una sesión.</div><div></div><div></div><div></div><div class="hideMob"></div><div class="hideMob"></div></div>`;
+    return;
+  }
+
+  if(!fecha){
+    dt.innerHTML += `<div class="tr"><div class="small warn">Selecciona una fecha.</div><div></div><div></div><div></div><div class="hideMob"></div><div class="hideMob"></div></div>`;
+    return;
+  }
+
+  setPill("Cargando fecha…", "info");
+  await loadRowsForSessionDate();
+
+  const temaVisto = (STATE.datesForSession.find(d => d.fecha === fecha)?.tema_visto) || "—";
+  const trainerName = s.formador_nombre || "(sin formador)";
+
+  const rows = STATE.rowsForSessionDate;
+
+  if(!rows.length){
+    dt.innerHTML += `<div class="tr"><div class="small">No hay registros para esta fecha.</div><div></div><div></div><div></div><div class="hideMob"></div><div class="hideMob"></div></div>`;
+    setPill("Listo", "ok");
+    return;
+  }
+
+  for(const r of rows){
+    const asistio = r.asistio;
+    const estado = r.asistencia_estado || "";
+
+    const asistTxt = (asistio === true) ? "Sí" : (asistio === false) ? "No" : "—";
+    const estadoTxt = estado || "—";
+
+    dt.innerHTML += `
+      <div class="tr">
+        <div><b>${esc(r.empleado_nombre || "")}</b></div>
+        <div>${esc(r.documento || "")}</div>
+        <div class="${asistio === true ? "ok" : asistio === false ? "warn" : ""}">${esc(asistTxt)}</div>
+        <div>${esc(estadoTxt)}</div>
+        <div class="hideMob">${esc(temaVisto)}</div>
+        <div class="hideMob">${esc(trainerName)}</div>
+      </div>
+    `;
+  }
+
+  setPill("Listo", "ok");
+}
+
+/* =======================
+   EXPORT CSV (fecha)
+======================= */
+function exportCsvSelectedDate(){
+  const s = STATE.selectedSession;
+  const fecha = $("datePick").value || "";
+  if(!s || !fecha){
+    $("rightMsg").innerHTML = `<span class="warn">Selecciona sesión y fecha.</span>`;
+    return;
+  }
+
+  const temaVisto = (STATE.datesForSession.find(d => d.fecha === fecha)?.tema_visto) || "";
+
+  const header = [
+    "session_id","training","ciudad","formador","fecha","tema_visto",
+    "employee_id","documento","nombre","asistio","estado"
+  ];
+
+  const lines = [csvLine(header)];
+
+  const rows = STATE.rowsForSessionDate || [];
+  for(const r of rows){
+    lines.push(csvLine([
+      s.id,
+      s.training_nombre || "",
+      s.ciudad || "",
+      s.formador_nombre || "",
+      fecha,
+      temaVisto,
+      r.employee_id || "",
+      r.documento || "",
+      r.empleado_nombre || "",
+      (r.asistio ?? ""),
+      (r.asistencia_estado || "")
+    ]));
+  }
+
+  const name = `verificacion_${s.id}_${fecha}.csv`;
+  downloadTextFile(lines.join("\n"), name, "text/csv;charset=utf-8");
+  $("rightMsg").innerHTML = `<span class="ok">CSV generado:</span> ${esc(name)}`;
+}
+
+/* =======================
+   INIT
+======================= */
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
