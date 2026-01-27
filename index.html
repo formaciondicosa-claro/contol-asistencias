@@ -336,15 +336,17 @@ async function loadIndexesFromView(){
   // Traemos un lote grande para armar índices (solo lectura).
   // Si tu instancia crece mucho, luego lo optimizamos.
   const { data, error } = await sb
-    .from("v_verificacion_asistencia")
-    .select(`
-      session_id, session_fecha, ciudad, session_estado,
-      training_id, training_nombre,
-      formador_user_id, formador_nombre,
-      session_date, tema_visto
-    `)
-    .order("session_fecha", { ascending:false })
-    .limit(5000);
+  .from("v_verificacion_asistencia")
+  .select(`
+    session_id, session_fecha, ciudad, session_estado,
+    training_id, training_nombre,
+    formador_user_id, formador_nombre,
+    session_date, tema_visto
+  `)
+  .eq("session_estado", "programada")
+  .order("session_fecha", { ascending:false })
+  .limit(5000);
+
 
   if(error) throw error;
 
@@ -694,3 +696,4 @@ document.addEventListener("DOMContentLoaded", init);
 </script>
 </body>
 </html>
+
